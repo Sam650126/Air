@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>螺旋式空壓機故障判斷與排除互動模擬器 | Industrial HMI</title>
+  <style>
+    /* =========================================
+       深色工業風 HMI / SCADA 控制盤視覺變數
+       ========================================= */
+    :root {
+      --bg-base: #070b10;
+      --bg-panel: #0f1621;
+      --bg-card: #16202e;
+      --bg-inset: #0a0f17;
+      --border-dim: #223044;
+      --border-bright: #334a68;
+      --text-main: #e6eef8;
+      --text-muted: #889ab2;
+      --c-cyan: #38bdf8;
+      --c-green: #22c55e;
+      --c-amber: #f59e0b;
+      --c-red: #ef4444;
+      --c-purple: #a855f7;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      padding: 12px;
+      min-height: 100vh;
+    }
+
+    /* 頂部標題列 */
+    .hmi-header {
+      max-width: 1480px;
+      margin: 0 auto 12px auto;
+      padding: 12px 18px;
+      background: linear-gradient(135deg, #131c29, #0c121a);
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .hmi-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hmi-title h1 {
+      font-size: 1.2rem;
+      letter-spacing: 0.5px;
+    }
+
+    .hmi-title .sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .status-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-bright);
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    .led {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #475569;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.7);
+    }
+    .led.green { background: var(--c-green); box-shadow: 0 0 10px var(--c-green); }
+    .led.amber { background: var(--c-amber); box-shadow: 0 0 10px var(--c-amber); }
+    .led.cyan  { background: var(--c-cyan);  box-shadow: 0 0 10px var(--c-cyan); }
+    .led.red   { background: var(--c-red);   box-shadow: 0 0 12px var(--c-red); animation: ledBlink 0.6s infinite alternate; }
+
+    @keyframes ledBlink {
+      from { opacity: 1; }
+      to { opacity: 0.2; }
+    }
+
+    /* 主容器格線 */
+    .hmi-grid {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.4fr 0.85fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 1080px) {
+      .hmi-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-dim);
+      padding-bottom: 7px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--c-cyan);
+      letter-spacing: 0.6px;
+    }
+
+    /* 警報橫幅 */
+    .alarm-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid var(--c-red);
+      color: #fecaca;
+      font-size: 0.9rem;
+      font-weight: 600;
+      animation: alarmPulse 1.3s infinite;
+    }
+    .alarm-banner.active { display: flex; }
+    .alarm-banner.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: var(--c-amber);
+      color: #fde68a;
+      animation: none;
+    }
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+      50% { box-shadow: 0 0 12px 2px rgba(239, 68, 68, 0.45); }
+    }
+
+    /* 即時數據儀表板 */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .metric-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 10px 12px;
+      transition: border-color 0.25s, background 0.25s;
+    }
+    .metric-card.warn { border-color: var(--c-amber); background: rgba(245, 158, 11, 0.08); }
+    .metric-card.danger { border-color: var(--c-red); background: rgba(239, 68, 68, 0.12); }
+
+    .metric-label {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .metric-unit {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-left: 3px;
+    }
+    .metric-bar {
+      height: 4px;
+      background: var(--bg-inset);
+      border-radius: 2px;
+      margin-top: 7px;
+      overflow: hidden;
+    }
+    .metric-bar-fill {
+      height: 100%;
+      background: var(--c-green);
+      transition: width 0.35s ease, background 0.25s;
+    }
+
+    /* SVG 流程圖容器 */
+    .svg-container {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 8px;
+      overflow: hidden;
+    }
+    .svg-container svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* SVG 動態效果 */
+    .flow-air {
+      stroke-dasharray: 10 8;
+      animation: flowDash 0.85s linear infinite;
+    }
+    .flow-oil {
+      stroke-dasharray: 8 6;
+      animation: flowDash 1.0s linear infinite;
+    }
+    .flow-paused {
+      animation-play-state: paused !important;
+      opacity: 0.28;
+    }
+    @keyframes flowDash {
+      from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .fan-spin {
+      transform-origin: 485px 258px;
+      animation: spin360 0.45s linear infinite;
+    }
+    .fan-spin.paused {
+      animation-play-state: paused;
+    }
+    @keyframes spin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .vibe-active {
+      animation: compVibe 0.1s linear infinite;
+    }
+    @keyframes compVibe {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(1.2px, -1px); }
+      50% { transform: translate(-1.2px, 1px); }
+      75% { transform: translate(1px, 1.2px); }
+      100% { transform: translate(0, 0); }
+    }
+
+    .comp-fault-red {
+      stroke: #ef4444 !important;
+      stroke-width: 3 !important;
+      animation: svgFlashRed 0.65s infinite alternate;
+    }
+    .comp-fault-amber {
+      stroke: #f59e0b !important;
+      stroke-width: 3 !important;
+      animation: svgFlashAmber 0.8s infinite alternate;
+    }
+    @keyframes svgFlashRed {
+      from { fill-opacity: 0.15; filter: drop-shadow(0 0 2px #ef4444); }
+      to { fill-opacity: 0.55; filter: drop-shadow(0 0 10px #ef4444); }
+    }
+    @keyframes svgFlashAmber {
+      from { fill-opacity: 0.15; filter: drop-shadow(0 0 2px #f59e0b); }
+      to { fill-opacity: 0.5; filter: drop-shadow(0 0 8px #f59e0b); }
+    }
+
+    .heat-puff {
+      opacity: 0;
+      animation: heatRise 1.6s infinite ease-out;
+    }
+    @keyframes heatRise {
+      0% { transform: translateY(0) scale(0.7); opacity: 0.85; }
+      100% { transform: translateY(-28px) scale(1.6); opacity: 0; }
+    }
+
+    /* 控制按鈕列 */
+    .control-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 600px) {
+      .control-bar { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .ctrl-btn {
+      padding: 10px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-bright);
+      background: linear-gradient(180deg, #1d2a3d, #131c29);
+      color: var(--text-main);
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 3px 0 #070b10;
+      transition: filter 0.15s, transform 0.1s;
+    }
+    .ctrl-btn:hover { filter: brightness(1.18); }
+    .ctrl-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #070b10; }
+    .ctrl-btn.start { border-color: #16a34a; background: linear-gradient(180deg, #166534, #14532d); }
+    .ctrl-btn.stop  { border-color: #dc2626; background: linear-gradient(180deg, #991b1b, #7f1d1d); }
+    .ctrl-btn.reset { border-color: #d97706; background: linear-gradient(180deg, #92400e, #78350f); }
+    .ctrl-btn.load  { border-color: #0284c7; background: linear-gradient(180deg, #075985, #0c4a6e); }
+
+    /* 故障注入區 */
+    .inject-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .fault-select {
+      flex: 1;
+      min-width: 180px;
+      padding: 9px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-inset);
+      color: var(--text-main);
+      font-size: 0.85rem;
+    }
+    .btn-inject {
+      padding: 9px 14px;
+      border-radius: 7px;
+      border: none;
+      background: var(--c-red);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .btn-inject:hover { background: #dc2626; }
+    .btn-random {
+      padding: 9px 14px;
+      border-radius: 7px;
+      border: 1px solid var(--c-purple);
+      background: rgba(168, 85, 247, 0.16);
+      color: #e9d5ff;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .btn-random:hover { background: rgba(168, 85, 247, 0.3); }
+
+    /* 右側診斷精靈 */
+    .wizard-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wizard-section-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--c-cyan);
+      margin-bottom: 4px;
+    }
+
+    .check-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-dim);
+      border-radius: 6px;
+      font-size: 0.83rem;
+      margin-bottom: 6px;
+    }
+    .check-item.checked {
+      border-color: var(--c-cyan);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .check-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .check-result {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: #fde68a;
+      padding-top: 3px;
+      border-top: 1px dashed #263447;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--c-cyan);
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--c-cyan);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-sm:hover:not(:disabled) { background: var(--c-cyan); color: #070b10; }
+    .btn-sm:disabled {
+      border-color: var(--c-green);
+      color: var(--c-green);
+      background: transparent;
+      cursor: default;
+    }
+
+    .cause-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-dim);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.83rem;
+      margin-bottom: 6px;
+      transition: border-color 0.2s;
+    }
+    .cause-option:hover { border-color: var(--c-cyan); }
+    .cause-option.correct { border-color: var(--c-green); background: rgba(34, 197, 94, 0.12); color: #bbf7d0; }
+    .cause-option.wrong   { border-color: var(--c-red);   background: rgba(239, 68, 68, 0.12); color: #fecaca; }
+
+    .feedback-msg {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .feedback-msg.ok  { background: rgba(34, 197, 94, 0.15); border: 1px solid var(--c-green); color: #bbf7d0; }
+    .feedback-msg.err { background: rgba(239, 68, 68, 0.15); border: 1px solid var(--c-red); color: #fecaca; }
+
+    /* 底部事件紀錄 */
+    .log-panel {
+      max-width: 1480px;
+      margin: 12px auto 0 auto;
+    }
+    .log-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 8px 12px;
+      height: 155px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .log-line.info { color: #94a3b8; }
+    .log-line.ok   { color: #4ade80; }
+    .log-line.warn { color: #fbbf24; }
+    .log-line.err  { color: #f87171; background: rgba(239, 68, 68, 0.08); border-radius: 3px; padding: 1px 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部狀態列 -->
+  <header class="hmi-header">
+    <div class="hmi-title">
+      <span class="led green" id="hdrLed"></span>
+      <div>
+        <h1>螺旋式空壓機故障判斷與排除互動模擬器</h1>
+        <div class="sub">ROTARY SCREW AIR COMPRESSOR · HMI/SCADA DIAGNOSTIC PANEL (75kW / 8.0 bar)</div>
+      </div>
+    </div>
+    <div class="status-group">
+      <div class="status-pill">運轉狀態: <span id="pillState" style="color:var(--c-green)">負載運轉 (LOAD)</span></div>
+      <div class="status-pill">警報代碼: <span id="pillAlarm" style="color:var(--c-green)">NORMAL</span></div>
+    </div>
+  </header>
+
+  <!-- 主介面格線 -->
+  <div class="hmi-grid">
+    <!-- 左側：即時儀表板 + SVG 流程圖 + 控制列 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>即時數據監控與流程圖 (TELEMETRY &amp; P&amp;ID)</span>
+        <span style="font-family:var(--font-mono); font-size:0.78rem; color:var(--text-muted)">UNIT: AC-01</span>
+      </div>
+
+      <!-- 警報橫幅 -->
+      <div class="alarm-banner" id="alarmBanner">
+        <div>
+          <strong id="bannerCode">ALM-00</strong>：
+          <span id="bannerMsg">無異常</span>
+        </div>
+        <span class="led red"></span>
+      </div>
+
+      <!-- 數位儀表板 -->
+      <div class="metrics-grid">
+        <div class="metric-card" id="cardPress">
+          <div class="metric-label"><span>排氣壓力</span><span>額定 7.5~8.2</span></div>
+          <div class="metric-val"><span id="valPress">7.8</span><span class="metric-unit">bar</span></div>
+          <div class="metric-bar"><div class="metric-bar-fill" id="barPress" style="width:78%"></div></div>
+        </div>
+        <div class="metric-card" id="cardTemp">
+          <div class="metric-label"><span>排氣溫度</span><span>正常 75~92</span></div>
+          <div class="metric-val"><span id="valTemp">84</span><span class="metric-unit">°C</span></div>
+          <div class="metric-bar"><div class="metric-bar-fill" id="barTemp" style="width:65%"></div></div>
+        </div>
+        <div class="metric-card" id="cardAmp">
+          <div class="metric-label"><span>電機電流</span><span>額定 132 A</span></div>
+          <div class="metric-val"><span id="valAmp">124</span><span class="metric-unit">A</span></div>
+          <div class="metric-bar"><div class="metric-bar-fill" id="barAmp" style="width:75%"></div></div>
+        </div>
+        <div class="metric-card" id="cardOil">
+          <div class="metric-label"><span>油位指示</span><span>正常 55~85%</span></div>
+          <div class="metric-val"><span id="valOil">72</span><span class="metric-unit">%</span></div>
+          <div class="metric-bar"><div class="metric-bar-fill" id="barOil" style="width:72%"></div></div>
+        </div>
+        <div class="metric-card" id="cardDew">
+          <div class="metric-label"><span>壓力露點</span><span>正常 2~7°C</span></div>
+          <div class="metric-val"><span id="valDew">4.2</span><span class="metric-unit">°C</span></div>
+          <div class="metric-bar"><div class="metric-bar-fill" id="barDew" style="width:30%"></div></div>
+        </div>
+        <div class="metric-card" id="cardVib">
+          <div class="metric-label"><span>機頭震動</span><span>正常 &lt;4.5</span></div>
+          <div class="metric-val"><span id="valVib">2.1</span><span class="metric-unit">mm/s</span></div>
+          <div class="metric-bar"><div class="metric-bar-fill" id="barVib" style="width:28%"></div></div>
+        </div>
+      </div>
+
+      <!-- SVG 動態空壓機系統流程圖 -->
+      <div class="svg-container">
+        <svg viewBox="0 0 820 340" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="pidGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#131c28" stroke-width="1"/>
+            </pattern>
+            <marker id="arrowCyan" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="#38bdf8"/>
+            </marker>
+          </defs>
+          <rect width="820" height="340" fill="url(#pidGrid)" rx="6"/>
+
+          <!-- 管線：空氣（藍色） -->
+          <path id="pipeAir1" class="flow-air" d="M 92 98 L 165 98" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <path id="pipeAir2" class="flow-air" d="M 255 98 L 325 98" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <path id="pipeAir3" class="flow-air" d="M 380 56 L 380 35 L 555 35 L 555 68" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <path id="pipeAir4" class="flow-air" d="M 605 100 L 660 100" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <path id="pipeAir5" class="flow-air" d="M 745 100 L 795 100" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <!-- 管線：潤滑油（橘黃色） -->
+          <path id="pipeOil1" class="flow-oil" d="M 380 185 L 380 258 L 435 258" fill="none" stroke="#f59e0b" stroke-width="4"/>
+          <path id="pipeOil2" class="flow-oil" d="M 435 280 L 210 280 L 210 140" fill="none" stroke="#f59e0b" stroke-width="4"/>
+          <!-- 回油管（油分 -> 主機） -->
+          <path id="pipeScavenge" class="flow-oil" d="M 345 160 L 235 160 L 235 140" fill="none" stroke="#eab308" stroke-width="2.5"/>
+
+          <!-- 1. 進氣過濾器 -->
+          <g id="compFilter">
+            <rect x="24" y="68" width="68" height="60" rx="6" fill="#172334" stroke="#475569" stroke-width="2"/>
+            <line x1="36" y1="78" x2="36" y2="118" stroke="#64748b" stroke-width="2"/>
+            <line x1="48" y1="78" x2="48" y2="118" stroke="#64748b" stroke-width="2"/>
+            <line x1="60" y1="78" x2="60" y2="118" stroke="#64748b" stroke-width="2"/>
+            <line x1="72" y1="78" x2="72" y2="118" stroke="#64748b" stroke-width="2"/>
+            <text x="58" y="148" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="bold">進氣過濾器</text>
+            <text x="58" y="162" text-anchor="middle" fill="#64748b" font-size="9" font-family="monospace">AIR FILTER</text>
+          </g>
+
+          <!-- 2. 螺旋主機 (Air End) & 進氣閥 -->
+          <g id="groupAirEnd">
+            <rect id="compAirEnd" x="165" y="68" width="90" height="72" rx="8" fill="#1e3048" stroke="#38bdf8" stroke-width="2"/>
+            <text x="210" y="99" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="bold">螺旋主機</text>
+            <text x="210" y="115" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="monospace">AIR END</text>
+            <circle cx="165" cy="98" r="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2" id="compInletValve"/>
+            <!-- 高溫熱氣動畫 -->
+            <g id="heatGroup" style="display:none">
+              <circle class="heat-puff" cx="195" cy="60" r="8" fill="#ef4444" style="animation-delay:0s"/>
+              <circle class="heat-puff" cx="220" cy="58" r="10" fill="#f97316" style="animation-delay:0.5s"/>
+              <circle class="heat-puff" cx="210" cy="55" r="7" fill="#ef4444" style="animation-delay:1s"/>
+            </g>
+          </g>
+
+          <!-- 3. 驅動馬達 -->
+          <g id="compMotorGroup">
+            <rect id="compMotor" x="160" y="198" width="100" height="58" rx="6" fill="#172334" stroke="#475569" stroke-width="2"/>
+            <line x1="210" y1="140" x2="210" y2="198" stroke="#94a3b8" stroke-width="6"/>
+            <text x="210" y="224" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="bold">驅動馬達</text>
+            <text x="210" y="240" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">75kW MOTOR</text>
+          </g>
+
+          <!-- 4. 油氣分離桶 -->
+          <g id="compSepGroup">
+            <rect id="compSep" x="325" y="56" width="110" height="130" rx="18" fill="#182538" stroke="#f59e0b" stroke-width="2"/>
+            <rect x="333" y="128" width="94" height="50" rx="10" fill="rgba(245, 158, 11, 0.25)"/>
+            <rect x="342" y="68" width="76" height="44" rx="4" fill="#0f172a" stroke="#64748b" stroke-dasharray="4 3"/>
+            <text x="380" y="94" text-anchor="middle" fill="#fcd34d" font-size="10" font-weight="bold">油氣分離芯</text>
+            <text x="380" y="156" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="bold">油氣分離桶</text>
+            <text x="380" y="202" text-anchor="middle" fill="#64748b" font-size="9" font-family="monospace">SEPARATOR</text>
+          </g>
+
+          <!-- 5. 油冷卻器與散熱風扇 -->
+          <g id="compCoolerGroup">
+            <rect id="compCooler" x="435" y="222" width="100" height="72" rx="6" fill="#172334" stroke="#475569" stroke-width="2"/>
+            <g id="coolerFan" class="fan-spin">
+              <circle cx="485" cy="258" r="7" fill="#38bdf8"/>
+              <path d="M485 232 L491 251 L479 251 Z" fill="#94a3b8"/>
+              <path d="M485 284 L491 265 L479 265 Z" fill="#94a3b8"/>
+              <path d="M459 258 L478 252 L478 264 Z" fill="#94a3b8"/>
+              <path d="M511 258 L492 252 L492 264 Z" fill="#94a3b8"/>
+            </g>
+            <text x="485" y="312" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="bold">油冷卻器 / 風扇</text>
+          </g>
+
+          <!-- 6. 後冷卻器 -->
+          <g id="compAfterGroup">
+            <rect id="compAfter" x="505" y="68" width="100" height="64" rx="6" fill="#172334" stroke="#38bdf8" stroke-width="2"/>
+            <text x="555" y="96" text-anchor="middle" fill="#e0f2fe" font-size="11" font-weight="bold">後冷卻器</text>
+            <text x="555" y="112" text-anchor="middle" fill="#7dd3fc" font-size="9" font-family="monospace">AFTERCOOLER</text>
+          </g>
+
+          <!-- 7. 儲氣桶 & 冷凍式乾燥機 -->
+          <g id="compDryerGroup">
+            <rect id="compDryer" x="660" y="62" width="85" height="90" rx="10" fill="#172334" stroke="#475569" stroke-width="2"/>
+            <text x="702" y="98" text-anchor="middle" fill="#e0f2fe" font-size="11" font-weight="bold">儲氣桶</text>
+            <text x="702" y="114" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="bold">＆乾燥機</text>
+            <text x="702" y="132" text-anchor="middle" fill="#64748b" font-size="9" font-family="monospace">DRYER/TANK</text>
+            <!-- 自動排水 -->
+            <path d="M 702 152 L 702 178" stroke="#38bdf8" stroke-width="2" stroke-dasharray="3 3"/>
+            <text x="702" y="192" text-anchor="middle" fill="#64748b" font-size="9">自動排水</text>
+          </g>
+
+          <!-- 出氣標示 -->
+          <text x="782" y="88" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="bold">至工廠</text>
+          <!-- 圖例 -->
+          <rect x="615" y="255" width="185" height="58" rx="6" fill="#0b1119" stroke="#1f2d40"/>
+          <line x1="628" y1="274" x2="660" y2="274" stroke="#38bdf8" stroke-width="3.5" stroke-dasharray="6 4"/>
+          <text x="670" y="278" fill="#94a3b8" font-size="10">壓縮空氣管路 (Air)</text>
+          <line x1="628" y1="296" x2="660" y2="296" stroke="#f59e0b" stroke-width="3.5" stroke-dasharray="6 4"/>
+          <text x="670" y="300" fill="#94a3b8" font-size="10">潤滑油循環管路 (Oil)</text>
+        </svg>
+      </div>
+
+      <!-- 操作控制列 -->
+      <div class="control-bar">
+        <button class="ctrl-btn start" onclick="cmdStart()"><span class="led green"></span>啟動 (START)</button>
+        <button class="ctrl-btn stop" onclick="cmdStop()"><span class="led red"></span>停止 (STOP)</button>
+        <button class="ctrl-btn reset" onclick="cmdReset()"><span class="led amber"></span>復歸 (RESET)</button>
+        <button class="ctrl-btn load" onclick="cmdToggleLoad()"><span class="led cyan"></span><span id="btnLoadText">切換卸載</span></button>
+      </div>
+
+      <!-- 故障注入選擇 -->
+      <div class="inject-row">
+        <select class="fault-select" id="faultSelect">
+          <option value="high_temp">1. 高溫跳脫 (High Discharge Temp) - 散熱器/風扇/溫控閥</option>
+          <option value="overload">2. 無法啟動 / 馬達過載 (Overload Trip) - 電壓/轉子/帶壓</option>
+          <option value="oil_carryover">3. 排氣含油量過高 (Oil Carryover) - 油分芯/回油管/油位</option>
+          <option value="low_press">4. 排氣壓力不足 (Low Pressure) - 空濾/進氣閥/漏氣</option>
+          <option value="over_press">5. 排氣壓力過高 / 安全閥起跳 (Over Pressure)</option>
+          <option value="moisture">6. 空氣含水量過高 (Excessive Moisture) - 乾燥機/排水器</option>
+          <option value="vibration">7. 機頭異音或劇烈震動 (Abnormal Vibration)</option>
+          <option value="fail_load">8. 無法加載 (Fail to Load) - 電磁閥/控制氣管</option>
+        </select>
+        <button class="btn-inject" onclick="injectSelectedFault()">注入故障</button>
+        <button class="btn-random" onclick="injectRandomFault()">🎲 隨機故障注入</button>
+      </div>
+    </div>
+
+    <!-- 右側：互動式診斷與排除精靈 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>互動式診斷與排除精靈 (DIAGNOSTIC WIZARD)</span>
+      </div>
+      <div class="wizard-box" id="wizardBox">
+        <div style="text-align:center; padding:40px 16px; color:var(--text-muted); font-size:0.9rem;">
+          ✅ 目前空壓機系統運轉正常。<br><br>
+          請點擊左側<strong>「注入故障」</strong>或<strong>「隨機故障注入」</strong>開始故障診斷與排除演練。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部事件紀錄 Log -->
+  <div class="panel log-panel">
+    <div class="panel-header">
+      <span>事件紀錄日誌 (EVENT LOG)</span>
+      <button class="btn-sm" onclick="clearLog()">清除紀錄</button>
+    </div>
+    <div class="log-box" id="logBox"></div>
+  </div>
+
+  <script>
+    /* =========================================
+       8 種常見螺旋式空壓機故障資料庫
+       ========================================= */
+    const FAULTS = {
+      high_temp: {
+        code: 'ALM-101',
+        title: '高溫跳脫 (High Discharge Temp)',
+        severity: 'danger',
+        runState: 'TRIP',
+        faultComp: 'compCooler',
+        faultClass: 'comp-fault-red',
+        showHeat: true,
+        metrics: { press: 0.0, temp: 108, amp: 0, oil: 71, dew: 4.5, vib: 0.2 },
+        checks: [
+          { label: '紅外線測溫槍量測油冷卻器進出油溫差', result: '進油 106°C / 出油 102°C（溫差過小，散熱效率嚴重不足）' },
+          { label: '目視檢查油冷卻器散熱鰭片與機房通風', result: '散熱鰭片表面被大量棉絮與油污完全堵塞' },
+          { label: '檢查油位鏡與冷卻風扇轉向', result: '油位正常（71%），風扇供電與轉向正常' }
+        ],
+        options: [
+          '油冷卻器散熱鰭片積塵嚴重堵塞，導致散熱不良',
+          '進氣過濾器破損',
+          '冷凍式乾燥機冷媒不足'
+        ],
+        correctIdx: 0,
+        fixText: '使用壓縮空氣由內向外吹除冷卻器灰塵並以中性藥劑清洗鰭片'
+      },
+      overload: {
+        code: 'ALM-102',
+        title: '無法啟動 / 馬達過載 (Overload Trip)',
+        severity: 'danger',
+        runState: 'TRIP',
+        faultComp: 'compMotor',
+        faultClass: 'comp-fault-red',
+        showHeat: false,
+        metrics: { press: 4.8, temp: 46, amp: 168, oil: 72, dew: 5.0, vib: 0.0 },
+        checks: [
+          { label: '勾表量測啟動瞬間三相電流', result: '啟動電流飆升至 168A 以上並觸發熱過載保護' },
+          { label: '檢查油氣分離桶殘壓錶', result: '桶內殘留 4.8 bar 壓力（卸載閥未確實洩壓，導致帶壓啟動）' },
+          { label: '盤動聯軸器確認螺旋轉子阻尼', result: '無卡死異音，轉子轉動順暢' }
+        ],
+        options: [
+          '系統冷卻水溫度過低',
+          '卸載閥/洩壓閥未開，造成帶壓啟動與馬達過載',
+          '自動排水器堵塞'
+        ],
+        correctIdx: 1,
+        fixText: '檢修並清潔卸載電磁閥與洩壓閥，確認停機後桶壓歸零再啟動'
+      },
+      oil_carryover: {
+        code: 'WRN-201',
+        title: '排氣含油量過高 (Oil Carryover)',
+        severity: 'warn',
+        runState: 'LOAD',
+        faultComp: 'compSep',
+        faultClass: 'comp-fault-amber',
+        showHeat: false,
+        metrics: { press: 7.7, temp: 86, amp: 126, oil: 44, dew: 4.6, vib: 2.3 },
+        checks: [
+          { label: '檢查油氣分離桶油位變化', result: '油位從 72% 快速下降至 44%，耗油異常' },
+          { label: '檢查回油管單向閥與視鏡', result: '回油管完全阻塞，無潤滑油流回主機跡象' },
+          { label: '量測油分芯前後壓差', result: '壓差 0.4 bar（在正常範圍內，尚未破損）' }
+        ],
+        options: [
+          '進氣過濾器堵塞',
+          '回油管堵塞，導致分離後的機油無法抽回主機而被氣流帶出',
+          '壓力感測器偏移'
+        ],
+        correctIdx: 1,
+        fixText: '停機洩壓後拆下回油管與單向閥節流孔，徹底疏通異物並補油'
+      },
+      low_press: {
+        code: 'WRN-202',
+        title: '排氣壓力不足 (Low Pressure)',
+        severity: 'warn',
+        runState: 'LOAD',
+        faultComp: 'compFilter',
+        faultClass: 'comp-fault-amber',
+        showHeat: false,
+        metrics: { press: 5.4, temp: 89, amp: 108, oil: 71, dew: 4.8, vib: 2.2 },
+        checks: [
+          { label: '檢查進氣過濾器壓差指示器', result: '壓差錶已進入紅色警告區（濾芯嚴重堵塞）' },
+          { label: '檢查工廠主管路是否有洩漏聲', result: '管路保壓測試正常，無明顯漏氣點' },
+          { label: '目視確認進氣閥開度', result: '電磁閥已動作，但進氣量明顯不足' }
+        ],
+        options: [
+          '空氣含水量過高',
+          '進氣過濾器濾芯嚴重堵塞，造成進氣不足與排氣壓力下降',
+          '溫控閥卡死在全開'
+        ],
+        correctIdx: 1,
+        fixText: '停機後更換新的進氣過濾器濾芯，並復歸壓差指示器'
+      },
+      over_press: {
+        code: 'ALM-103',
+        title: '排氣壓力過高 / 安全閥起跳 (Over Pressure)',
+        severity: 'danger',
+        runState: 'TRIP',
+        faultComp: 'compSep',
+        faultClass: 'comp-fault-red',
+        showHeat: false,
+        metrics: { press: 9.6, temp: 93, amp: 146, oil: 70, dew: 4.4, vib: 2.8 },
+        checks: [
+          { label: '比對控制盤數值與現場機械式壓力錶', result: '機械錶顯示 9.6 bar，但控制盤僅顯示 7.6 bar' },
+          { label: '檢查卸載電磁閥動作信號', result: 'PLC 未達設定上限（8.2 bar），因此未送出卸載信號' },
+          { label: '檢查安全閥起跳狀態', result: '安全閥於 9.5 bar 正常起跳洩壓保護' }
+        ],
+        options: [
+          '壓力感測器（PT）飄移/失準，導致未及時卸載',
+          '散熱風扇反轉',
+          '回油管破裂'
+        ],
+        correctIdx: 0,
+        fixText: '校驗或更換故障的壓力感測器，確認與機械壓力錶讀數一致'
+      },
+      moisture: {
+        code: 'WRN-203',
+        title: '空氣含水量過高 (Excessive Moisture)',
+        severity: 'warn',
+        runState: 'LOAD',
+        faultComp: 'compDryer',
+        faultClass: 'comp-fault-amber',
+        showHeat: false,
+        metrics: { press: 7.8, temp: 83, amp: 123, oil: 72, dew: 26.5, vib: 2.1 },
+        checks: [
+          { label: '讀取冷凍式乾燥機壓力露點溫度', result: '露點高達 26.5°C（遠高於正常 2~7°C）' },
+          { label: '按下自動排水器測試鈕 (TEST)', result: '排出大量積水，排水閥濾網被鐵鏽堵塞無法自動排水' },
+          { label: '檢查儲氣桶底部排污閥', result: '桶底積存大量冷凝水' }
+        ],
+        options: [
+          '聯軸器橡膠墊磨損',
+          '冷凍式乾燥機效率失效且自動排水器堵塞',
+          '油氣分離芯壓差過高'
+        ],
+        correctIdx: 1,
+        fixText: '清洗自動排水器濾網、排空儲氣桶積水，並檢修乾燥機冷媒系統'
+      },
+      vibration: {
+        code: 'ALM-104',
+        title: '機頭異音或劇烈震動 (Abnormal Vibration)',
+        severity: 'danger',
+        runState: 'TRIP',
+        faultComp: 'compAirEnd',
+        faultClass: 'comp-fault-red',
+        showHeat: false,
+        metrics: { press: 0.0, temp: 85, amp: 0, oil: 70, dew: 4.3, vib: 9.4 },
+        checks: [
+          { label: '使用震動筆量測主機與馬達軸承座', result: '主機驅動端震動達 9.4 mm/s（嚴重超標）' },
+          { label: '拆開護罩目視檢查聯軸器彈性體', result: '橡膠梅花墊出現嚴重碎裂與龜裂，同心度偏移' },
+          { label: '檢查底座防震墊與地腳螺栓', result: '地腳螺栓鎖固正常無鬆脫' }
+        ],
+        options: [
+          '聯軸器彈性體破損導致傳動偏心與劇烈震動',
+          '自動排水器故障',
+          '環境溫度過低'
+        ],
+        correctIdx: 0,
+        fixText: '更換聯軸器橡膠彈性體，並使用雷射對心儀重新校正馬達與主機同心度'
+      },
+      fail_load: {
+        code: 'WRN-204',
+        title: '無法加載 (Fail to Load)',
+        severity: 'warn',
+        runState: 'UNLOAD',
+        faultComp: 'compInletValve',
+        faultClass: 'comp-fault-amber',
+        showHeat: false,
+        metrics: { press: 3.1, temp: 76, amp: 58, oil: 72, dew: 4.5, vib: 1.9 },
+        checks: [
+          { label: '量測加載電磁閥線圈電壓', result: '線圈有正常 24VDC 送電，但無閥芯吸合動作聲' },
+          { label: '檢查進氣閥控制氣管', result: '控制氣管無破損漏氣' },
+          { label: '觀察電流與壓力變化', result: '電流維持在空載 58A，壓力無法上升' }
+        ],
+        options: [
+          '加載電磁閥線圈燒毀或閥芯卡死，無法切換進氣閥加載',
+          '冷卻器散熱不良',
+          '儲氣桶過大'
+        ],
+        correctIdx: 0,
+        fixText: '更換損壞的加載電磁閥線圈並清潔閥芯，測試加載/卸載切換正常'
+      }
+    };
+
+    /* 系統狀態 */
+    let app = {
+      runState: 'LOAD',   // STOP | LOAD | UNLOAD | TRIP
+      faultKey: null,
+      checkedMap: {},     // { idx: true }
+      causeSolved: false,
+      fixDone: false,
+      metrics: { press: 7.8, temp: 84, amp: 124, oil: 72, dew: 4.2, vib: 2.1 }
+    };
+
+    /* 日誌函式 */
+    function addLog(msg, type = 'info') {
+      const box = document.getElementById('logBox');
+      const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+      const el = document.createElement('div');
+      el.className = `log-line ${type}`;
+      el.textContent = `[${now}] ${msg}`;
+      box.appendChild(el);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearLog() {
+      document.getElementById('logBox').innerHTML = '';
+      addLog('事件紀錄已清除。', 'info');
+    }
+
+    /* 控制命令 */
+    function cmdStart() {
+      if (app.faultKey && !app.fixDone) {
+        addLog('啟動拒絕：尚有未排除的故障，請先完成右側診斷精靈！', 'err');
+        return;
+      }
+      app.runState = 'LOAD';
+      app.metrics = { press: 7.8, temp: 84, amp: 124, oil: 72, dew: 4.2, vib: 2.1 };
+      addLog('空壓機已啟動並進入負載運轉 (LOAD)。', 'ok');
+      updateUI();
+    }
+
+    function cmdStop() {
+      app.runState = 'STOP';
+      app.metrics = { press: 0.0, temp: 42, amp: 0, oil: 74, dew: 5.5, vib: 0.0 };
+      addLog('已執行手動停止 (STOP)，機組進入停機待機。', 'warn');
+      updateUI();
+    }
+
+    function cmdToggleLoad() {
+      if (app.runState === 'STOP' || app.runState === 'TRIP') {
+        addLog('無法切換負載/卸載：機組目前未在運轉狀態。', 'warn');
+        return;
+      }
+      if (app.runState === 'LOAD') {
+        app.runState = 'UNLOAD';
+        app.metrics.amp = 58;
+        app.metrics.press = 6.2;
+        addLog('已切換至卸載運轉 (UNLOAD)。', 'info');
+      } else {
+        app.runState = 'LOAD';
+        app.metrics.amp = 124;
+        app.metrics.press = 7.8;
+        addLog('已切換至負載運轉 (LOAD)。', 'ok');
+      }
+      updateUI();
+    }
+
+    function cmdReset() {
+      if (!app.faultKey) {
+        addLog('系統無警報，無需復歸。', 'info');
+        return;
+      }
+      if (!app.fixDone) {
+        addLog('復歸失敗：請先完成現場檢查、原因判斷與排除步驟！', 'err');
+        return;
+      }
+      const oldCode = FAULTS[app.faultKey].code;
+      app.faultKey = null;
+      app.checkedMap = {};
+      app.causeSolved = false;
+      app.fixDone = false;
+      app.runState = 'LOAD';
+      app.metrics = { press: 7.8, temp: 84, amp: 124, oil: 72, dew: 4.2, vib: 2.1 };
+      addLog(`警報 ${oldCode} 已復歸 (RESET)，系統恢復正常負載運轉！`, 'ok');
+      renderWizard();
+      updateUI();
+    }
+
+    /* 故障注入 */
+    function injectSelectedFault() {
+      const key = document.getElementById('faultSelect').value;
+      applyFault(key);
+    }
+
+    function injectRandomFault() {
+      const keys = Object.keys(FAULTS);
+      const randKey = keys[Math.floor(Math.random() * keys.length)];
+      document.getElementById('faultSelect').value = randKey;
+      applyFault(randKey);
+    }
+
+    function applyFault(key) {
+      const f = FAULTS[key];
+      app.faultKey = key;
+      app.checkedMap = {};
+      app.causeSolved = false;
+      app.fixDone = false;
+      app.runState = f.runState;
+      app.metrics = { ...f.metrics };
+      addLog(`【故障注入】${f.code} - ${f.title}`, 'err');
+      renderWizard();
+      updateUI();
+    }
+
+    /* 互動精靈操作 */
+    function doCheck(idx) {
+      app.checkedMap[idx] = true;
+      const f = FAULTS[app.faultKey];
+      addLog(`現場量測完成：${f.checks[idx].label}`, 'info');
+      renderWizard();
+    }
+
+    function selectCause(idx) {
+      if (app.causeSolved) return;
+      const f = FAULTS[app.faultKey];
+      if (idx === f.correctIdx) {
+        app.causeSolved = true;
+        addLog('原因判斷正確！請執行對應排除步驟。', 'ok');
+        renderWizard(null, true);
+      } else {
+        addLog('原因判斷錯誤，請再檢視一次現場量測數據！', 'warn');
+        renderWizard(idx, false);
+      }
+    }
+
+    function executeFix() {
+      app.fixDone = true;
+      addLog(`已執行排除作業：${FAULTS[app.faultKey].fixText}。請按「復歸 (RESET)」恢復運轉。`, 'ok');
+      renderWizard();
+    }
+
+    /* 渲染右側診斷精靈 */
+    function renderWizard(wrongIdx = null) {
+      const box = document.getElementById('wizardBox');
+      if (!app.faultKey) {
+        box.innerHTML = `<div style="text-align:center; padding:40px 16px; color:var(--text-muted); font-size:0.9rem;">
+          ✅ 目前空壓機系統運轉正常。<br><br>
+          請點擊左側<strong>「注入故障」</strong>或<strong>「隨機故障注入」</strong>開始故障診斷與排除演練。
+        </div>`;
+        return;
+      }
+
+      const f = FAULTS[app.faultKey];
+      const checksHtml = f.checks.map((c, i) => {
+        const done = !!app.checkedMap[i];
+        return `
+          <div class="check-item ${done ? 'checked' : ''}">
+            <div class="check-item-top">
+              <span>${i + 1}. ${c.label}</span>
+              <button class="btn-sm" ${done ? 'disabled' : ''} onclick="doCheck(${i})">${done ? '✔ 已量測' : '點擊量測'}</button>
+            </div>
+            ${done ? `<div class="check-result">量測結果：${c.result}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const optionsHtml = f.options.map((opt, i) => {
+        let cls = 'cause-option';
+        if (app.causeSolved && i === f.correctIdx) cls += ' correct';
+        else if (wrongIdx === i) cls += ' wrong';
+        return `<div class="${cls}" onclick="selectCause(${i})">${String.fromCharCode(65 + i)}. ${opt}</div>`;
+      }).join('');
+
+      box.innerHTML = `
+        <div style="border-bottom:1px solid var(--border-dim); padding-bottom:8px;">
+          <strong style="color:${f.severity === 'danger' ? 'var(--c-red)' : 'var(--c-amber)'}; font-size:0.95rem;">
+            [${f.code}] ${f.title}
+          </strong>
+        </div>
+
+        <div>
+          <div class="wizard-section-title">步驟 1：現場檢查與儀器量測</div>
+          ${checksHtml}
+        </div>
+
+        <div>
+          <div class="wizard-section-title">步驟 2：請判斷真正的故障原因</div>
+          ${optionsHtml}
+          ${wrongIdx !== null ? `<div class="feedback-msg err">判斷有誤，請重新比對上方量測數據後再試一次。</div>` : ''}
+          ${app.causeSolved ? `<div class="feedback-msg ok">✔ 判斷正確！已鎖定故障根因。</div>` : ''}
+        </div>
+
+        ${app.causeSolved ? `
+        <div>
+          <div class="wizard-section-title">步驟 3：執行排除作業</div>
+          <div class="check-item checked">
+            <div style="margin-bottom:6px;">${f.fixText}</div>
+            <button class="btn-sm" ${app.fixDone ? 'disabled' : ''} onclick="executeFix()">
+              ${app.fixDone ? '✔ 排除完成（請按左側 RESET 復歸）' : '執行排除步驟'}
+            </button>
+          </div>
+        </div>` : ''}
+      `;
+    }
+
+    /* 更新儀表板與 SVG 動畫狀態 */
+    function updateUI() {
+      const m = app.metrics;
+      document.getElementById('valPress').textContent = m.press.toFixed(1);
+      document.getElementById('valTemp').textContent = Math.round(m.temp);
+      document.getElementById('valAmp').textContent = Math.round(m.amp);
+      document.getElementById('valOil').textContent = Math.round(m.oil);
+      document.getElementById('valDew').textContent = m.dew.toFixed(1);
+      document.getElementById('valVib').textContent = m.vib.toFixed(1);
+
+      document.getElementById('barPress').style.width = Math.min(100, (m.press / 10) * 100) + '%';
+      document.getElementById('barTemp').style.width = Math.min(100, (m.temp / 120) * 100) + '%';
+      document.getElementById('barAmp').style.width = Math.min(100, (m.amp / 180) * 100) + '%';
+      document.getElementById('barOil').style.width = Math.min(100, m.oil) + '%';
+      document.getElementById('barDew').style.width = Math.min(100, (m.dew / 35) * 100) + '%';
+      document.getElementById('barVib').style.width = Math.min(100, (m.vib / 10) * 100) + '%';
+
+      // 卡片警示顏色
+      document.getElementById('cardTemp').className = 'metric-card' + (m.temp >= 100 ? ' danger' : m.temp >= 92 ? ' warn' : '');
+      document.getElementById('cardPress').className = 'metric-card' + (m.press >= 9.0 ? ' danger' : (app.runState === 'LOAD' && m.press < 6.0) ? ' warn' : '');
+      document.getElementById('cardAmp').className = 'metric-card' + (m.amp >= 150 ? ' danger' : '');
+      document.getElementById('cardOil').className = 'metric-card' + (m.oil < 50 ? ' warn' : '');
+      document.getElementById('cardDew').className = 'metric-card' + (m.dew > 12 ? ' warn' : '');
+      document.getElementById('cardVib').className = 'metric-card' + (m.vib > 6 ? ' danger' : '');
+
+      // 頂部狀態標籤
+      const stateMap = {
+        LOAD:   { text: '負載運轉 (LOAD)',   color: 'var(--c-green)', led: 'green' },
+        UNLOAD: { text: '卸載運轉 (UNLOAD)', color: 'var(--c-cyan)',  led: 'cyan'  },
+        STOP:   { text: '停機待機 (STOP)',   color: 'var(--c-amber)', led: 'amber' },
+        TRIP:   { text: '警報跳脫 (TRIP)',   color: 'var(--c-red)',   led: 'red'   }
+      };
+      const st = stateMap[app.runState];
+      document.getElementById('pillState').textContent = st.text;
+      document.getElementById('pillState').style.color = st.color;
+      document.getElementById('hdrLed').className = `led ${st.led}`;
+      document.getElementById('btnLoadText').textContent = app.runState === 'LOAD' ? '切換卸載' : '切換負載';
+
+      // 警報橫幅
+      const banner = document.getElementById('alarmBanner');
+      if (app.faultKey) {
+        const f = FAULTS[app.faultKey];
+        banner.className = `alarm-banner active ${f.severity === 'warn' ? 'warn' : ''}`;
+        document.getElementById('bannerCode').textContent = f.code;
+        document.getElementById('bannerMsg').textContent = f.title;
+        document.getElementById('pillAlarm').textContent = f.code;
+        document.getElementById('pillAlarm').style.color = f.severity === 'warn' ? 'var(--c-amber)' : 'var(--c-red)';
+      } else {
+        banner.className = 'alarm-banner';
+        document.getElementById('pillAlarm').textContent = 'NORMAL';
+        document.getElementById('pillAlarm').style.color = 'var(--c-green)';
+      }
+
+      // SVG 管線與風扇動畫
+      const isRunning = (app.runState === 'LOAD' || app.runState === 'UNLOAD');
+      document.querySelectorAll('.flow-air, .flow-oil').forEach(el => {
+        el.classList.toggle('flow-paused', !isRunning);
+      });
+      document.getElementById('coolerFan').classList.toggle('paused', !isRunning);
+
+      // 清除所有 SVG 元件故障樣式
+      ['compFilter', 'compAirEnd', 'compMotor', 'compSep', 'compCooler', 'compAfter', 'compDryer', 'compInletValve'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.classList.remove('comp-fault-red', 'comp-fault-amber');
+        }
+      });
+      document.getElementById('groupAirEnd').classList.remove('vibe-active');
+      document.getElementById('heatGroup').style.display = 'none';
+
+      // 套用當前故障動畫
+      if (app.faultKey) {
+        const f = FAULTS[app.faultKey];
+        const comp = document.getElementById(f.faultComp);
+        if (comp) comp.classList.add(f.faultClass);
+        if (f.showHeat) document.getElementById('heatGroup').style.display = 'block';
+        if (app.faultKey === 'vibration') document.getElementById('groupAirEnd').classList.add('vibe-active');
+      }
+    }
+
+    // 初始化
+    addLog('HMI 控制盤初始化完成，AC-01 螺旋式空壓機正常負載運轉中。', 'ok');
+    updateUI();
+  </script>
+</body>
+</html>
